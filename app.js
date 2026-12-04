@@ -314,7 +314,8 @@ function beginDraft(dayId, keys) {
   if (S.draft) { view.wk = true; render(); toast('Sigues con tu entreno en curso'); return; }
   ctxDay = dayId; var sets = {};
   keys.forEach(function (k) { sets[k] = newSets(k); });
-  S.draft = { planId: S.settings.plan, dayId: dayId, startedAt: Date.now(), sets: sets, rest: {}, tech: {}, ss: [], dl: dlActive() };
+  var bn = {}; keys.forEach(function (k) { bn[k] = sets[k].length; });
+  S.draft = { planId: S.settings.plan, dayId: dayId, startedAt: Date.now(), sets: sets, rest: {}, tech: {}, ss: [], dl: dlActive(), base: dayId ? { ex: keys.slice(), n: bn } : null };
   view.wk = true; view.detail = null; view.edit = null; view.sub = null; save(); audio(); wake(true); render(); window.scrollTo(0, 0);
 }
 function startWorkout(dayId) { var d = dayOf(S.settings.plan, dayId); if (!d) return; beginDraft(dayId, keysOf(d)); }
@@ -495,9 +496,29 @@ function markCur() {
   var ks = Object.keys(S.draft.sets);
   for (var a = 0; a < ks.length; a++) { var i = firstUndone(ks[a]); if (i >= 0) { var row = document.querySelector('.srow[data-k="' + ks[a] + '"][data-i="' + i + '"]'), sec = document.querySelector('.ex[data-k="' + ks[a] + '"]'); if (row) row.classList.add('cur'); if (sec) sec.classList.add('curx'); return; } }
 }
+function routineChanges(d) {
+  var b = d.base; if (!b || d.dl || !draftDay()) return null;
+  var cur = Object.keys(d.sets), add = cur.filter(function (k) { return b.ex.indexOf(k) < 0; }), rem = b.ex.filter(function (k) { return cur.indexOf(k) < 0; }), ser = [];
+  cur.forEach(function (k) { if (b.ex.indexOf(k) >= 0 && b.n[k] != null && d.sets[k].length !== b.n[k]) ser.push({ k: k, a: b.n[k], b: d.sets[k].length }); });
+  return add.length || rem.length || ser.length ? { add: add, rem: rem, ser: ser } : null;
+}
+function applyRoutineChanges(d) {
+  var day = draftDay(); if (!day || !d.base) return; var e = ensureEdit(day.id), cur = Object.keys(d.sets);
+  e.ex = d.base.ex.filter(function (k) { return cur.indexOf(k) >= 0; }).concat(cur.filter(function (k) { return d.base.ex.indexOf(k) < 0; }));
+  cur.forEach(function (k) { var isNew = d.base.ex.indexOf(k) < 0; if (isNew || d.sets[k].length !== d.base.n[k]) { e.o[k] = Object.assign({}, e.o[k] || {}, { r: d.sets[k].map(function (x) { return x.tgt || x.reps; }) }); } });
+}
 function confirmFinish() {
   if (!S.draft) return; var st = dStats();
   if (!st.s) { toast('Marca alguna serie como hecha para guardar'); return; }
+  var ch = routineChanges(S.draft);
+  if (ch) {
+    modal('<h2 style="margin-top:0">Has cambiado la rutina</h2><p class="mu sm" style="margin-top:0">' + st.s + ' de ' + st.t + ' series completadas. ¿Cómo quieres dejar «' + esc(draftDay().name) + '» para la próxima vez?</p><div class="card" style="margin:8px 0">' +
+      (ch.add.length ? '<div class="mrow2"><span>Añadido</span><b>' + ch.add.map(function (k) { return esc(exN(k)); }).join(', ') + '</b></div>' : '') +
+      (ch.rem.length ? '<div class="mrow2"><span>Quitado</span><b>' + ch.rem.map(function (k) { return esc(exN(k)); }).join(', ') + '</b></div>' : '') +
+      ch.ser.map(function (s) { return '<div class="mrow2"><span>' + esc(exN(s.k)) + '</span><b>' + s.a + ' → ' + s.b + ' series</b></div>'; }).join('') +
+      '</div><button class="btn-ac btn-w" data-m="fin-save" style="min-height:52px">Guardar con mis cambios</button><button class="btn-w" data-m="fin-keep" style="margin-top:8px;min-height:52px">Mantener como estaba</button><button class="btn-w" data-m="close" style="margin-top:8px">Seguir entrenando</button>');
+    return;
+  }
   modal('<h2 style="margin-top:0">¿Terminar entrenamiento?</h2><p class="mu">' + st.s + ' de ' + st.t + ' series completadas · ' + durS((Date.now() - S.draft.startedAt) / 1000) + (st.s < st.t ? '<br>Las series sin marcar no cuentan para el volumen.' : '') + '</p><button class="btn-ac btn-w" data-m="fin" style="min-height:52px">Guardar entrenamiento</button><button class="btn-w" data-m="close" style="margin-top:8px">Seguir entrenando</button>');
 }
 function confirmDiscard() {
@@ -505,11 +526,11 @@ function confirmDiscard() {
   modal('<h2 style="margin-top:0">¿Cancelar entrenamiento?</h2><p class="mu">Se perderá todo lo que has registrado en este entreno.</p><button class="btn-da btn-w" data-m="disc-yes" style="min-height:52px;font-weight:700">Descartar entrenamiento</button><button class="btn-w" data-m="close" style="margin-top:8px">Seguir entrenando</button>');
 }
 function discardWorkout() { S.draft = null; view.wk = false; save(); cloudDelDraft(); stopRest(); wake(false); closeModal(); render(); }
-function finishWorkout() {
+function finishWorkout(opts) {
   var d = S.draft, sets = {}, any = false;
   Object.keys(d.sets).forEach(function (k) { var a = d.sets[k]; if (a.some(function (x) { return x.done; })) any = true; sets[k] = a.map(function (x) { var o = { kg: x.kg, reps: x.reps, tgt: x.tgt, done: !!x.done }; if (x.mt) { o.mt = x.mt; o.parts = x.parts; } return o; }); });
   if (!any) { toast('Marca alguna serie como hecha para guardar'); return; }
-  var day = draftDay();
+  var day = draftDay(); if (opts && opts.save) applyRoutineChanges(d);
   var log = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Core.ymd(new Date()), ts: Date.now(), plan: d.planId, dayId: d.dayId, dayName: day ? day.name + ' · ' + day.tag : 'Entrenamiento libre', dur: Math.round((Date.now() - d.startedAt) / 1000), sets: sets };
   if (d.dl) log.dl = true;
   S.logs.push(log); S.logs.sort(function (a, b) { return a.ts - b.ts; }); S.draft = null; view.wk = false; save(); cloudLog(log); cloudDelDraft(); stopRest(); wake(false);
@@ -1466,6 +1487,8 @@ $('#modal').addEventListener('click', function (e) {
   else if (a === 'duse') { S.draft.sets[dm.k].forEach(function (s) { if (!s.done) s.kg = dm.w; }); save(); closeModal(); refreshCard(dm.k); }
   else if (a === 'plan') { S.settings.plan = +b.dataset.v; view.detail = null; view.edit = null; save(); closeModal(); render(); }
   else if (a === 'fin') { closeModal(); finishWorkout(); }
+  else if (a === 'fin-save') { closeModal(); finishWorkout({ save: true }); }
+  else if (a === 'fin-keep') { closeModal(); finishWorkout(); }
   else if (a === 'disc-yes') discardWorkout();
   else if (a === 'logdel') { S.logs = S.logs.filter(function (l) { return l.id !== b.dataset.id; }); save(); cloudDelLog(b.dataset.id); closeModal(); render(); }
   else if (a === 'pk-t') { var i = pk.sel.indexOf(k); if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push(k); b.classList.toggle('sel', i < 0); pkCount(); }
