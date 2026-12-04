@@ -1602,5 +1602,5 @@ buildTabs();
 setInterval(tickClock, 1000);
 render();
 initCloud();
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0) { navigator.serviceWorker.register('sw.js').catch(function () {}); }
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0) { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { r.update(); }).catch(function () {}); var rl = false; navigator.serviceWorker.addEventListener('controllerchange', function () { if (rl) return; rl = true; if (!S.draft) location.reload(); }); }
 })();
