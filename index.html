@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<title>Mi Entreno</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi Entreno">
+</head>
+<body>
+<div id="app">
+  <main id="main"></main>
+  <div id="dock">
+    <div id="rest" class="rest" hidden>
+      <div class="rest-row">
+        <div class="rest-time" id="restTime">0:00</div>
+        <div class="rest-lbl" id="restLbl">Descanso</div>
+        <button class="rb" id="restMinus">−15</button>
+        <button class="rb" id="restPlus">+15</button>
+        <button class="rb" id="restVol" aria-label="Volumen">🔊</button>
+        <button class="rb skip" id="restSkip">Saltar</button>
+      </div>
+      <div class="rest-bar"><i id="restFill"></i></div>
+      <div class="rest-vol" id="restVolRow" hidden>
+        <span>Volumen del aviso</span>
+        <input type="range" id="restVolRange" min="0" max="100" step="5">
+        <button class="rb" id="restTest">Probar</button>
+      </div>
+    </div>
+    <div id="wbar" class="wbar" hidden>
+      <button class="wb-b" data-w="open" id="wbOpen" aria-label="Abrir entrenamiento"></button>
+      <div class="wb-i" data-w="open">
+        <div class="wb-t"><i class="dot"></i><b>Entrenamiento <span id="wbTime">0s</span></b></div>
+        <div class="wb-n" id="wbName"></div>
+      </div>
+      <button class="wb-b ok" data-w="fin" id="wbFin" aria-label="Terminar y guardar"></button>
+      <button class="wb-b del" data-w="del" id="wbDel" aria-label="Descartar entrenamiento"></button>
+    </div>
+  </div>
+  <nav id="tabs"></nav>
+  <div id="modal" class="modal" hidden></div>
+</div>
+<script src="data.js"></script>
+<script src="library.js"></script>
+<script src="core.js"></script>
+<script src="hevy.js"></script>
+<script src="bodymap.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
