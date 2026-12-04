@@ -579,11 +579,32 @@ function feedHTML(l) {
   if (ks.length > 3) h += '<button class="lk" data-act="exp" data-id="' + l.id + '">' + (open ? 'Ver menos' : 'Ver ' + (ks.length - 3) + ' ejercicios más') + '</button>';
   return h + '</article>';
 }
+function homeTop(rg, ls, vol) {
+  var pl = plan().days, done = {}, wd = ['L', 'M', 'X', 'J', 'V', 'S', 'D'], td = Core.ymd(new Date()), byDate = {}, h = '';
+  ls.forEach(function (l) { byDate[l.date] = 1; pl.forEach(function (d) { if (sameDay(l.dayId, d.id)) done[d.id] = 1; }); });
+  var nxt = pl.filter(function (d) { return !done[d.id]; })[0], now = new Date(), ds = now.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' });
+  h += '<div class="th"><div><div class="mu sm">' + esc(ds.charAt(0).toUpperCase() + ds.slice(1)) + '</div><h1>Inicio</h1></div><button class="ib" data-act="sub-set" aria-label="Ajustes">' + ic('gear', 24) + '</button></div>';
+  if (S.draft) {
+    var dd = draftDay();
+    h += '<div class="card htoday"><div class="hk">Entreno en curso</div><div class="hn">' + esc(dd ? dd.name + ' · ' + dd.tag : 'Entrenamiento libre') + '</div><button class="btn-ac btn-w" data-act="open" style="margin-top:12px">Continuar entreno</button></div>';
+  } else if (nxt) {
+    ctxDay = nxt.id; var ks = keysOf(nxt), m = Core.estimateMin(ks, ex, S.settings.fast), last = null; ctxDay = null;
+    S.logs.forEach(function (l) { if (sameDay(l.dayId, nxt.id)) last = l; });
+    h += '<div class="card htoday"><div class="hk">Hoy te toca</div><div class="hn">' + esc(nxt.name) + ' · ' + esc(nxt.tag) + '</div><div class="mu sm">' + ks.length + ' ejercicios · unos ' + m + ' min</div><button class="btn-ac btn-w" data-act="start" data-d="' + nxt.id + '" style="margin-top:12px">Empezar rutina</button>' + (last ? '<div class="mu sm fine" style="margin-top:10px">' + ii('clock') + 'Última vez: ' + dateLbl(last.ts) + '</div>' : '') + '</div>';
+  } else {
+    h += '<div class="card htoday"><div class="hk">Semana completada</div><div class="hn">Has hecho tus ' + pl.length + ' entrenos</div><div class="mu sm">Descansa o suma un entrenamiento extra si te apetece.</div><button class="btn-w" data-act="gotrain" style="margin-top:12px">Ver rutinas</button></div>';
+  }
+  h += '<div class="card"><div class="wk3h"><b>Esta semana</b><span class="mu sm">' + ls.length + ' de ' + pl.length + ' entrenos</span></div><div class="wdots">' + wd.map(function (x, i) {
+    var d = new Date(rg[0]); d.setDate(d.getDate() + i); var y = Core.ymd(d), c = byDate[y] ? 'on' : (y === td ? 'td' : '');
+    return '<div class="wdc"><i class="' + c + '">' + (byDate[y] ? ic('check', 16) : '') + '</i><span' + (y === td ? ' class="ac"' : '') + '>' + x + '</span></div>';
+  }).join('') + '</div><button class="lk" data-act="goprof" style="margin-top:8px">Ver resumen ›</button></div>';
+  h += '<div class="two hstat"><div class="card"><div class="mu sm">' + ii('flame') + 'Racha</div><b>' + streakWeeks() + ' sem.</b></div><div class="card"><div class="mu sm">' + ii('trend') + 'Volumen</div><b>' + volTxt(vol) + '</b></div></div>';
+  return h;
+}
 function renderHome() {
-  var rg = weekRange(0), ls = logsIn(rg[0], rg[1]), vol = 0, dur = 0, ser = 0;
-  ls.forEach(function (l) { vol += logVol(l); dur += l.dur || 0; Object.keys(l.sets).forEach(function (k) { ser += l.sets[k].filter(function (s) { return s.done; }).length; }); });
-  var h = '<div class="th"><h1>Inicio</h1></div>';
-  h += '<div class="card wk3"><div class="wk3h"><b>Esta semana</b><button class="lk" data-act="goprof">Ver resumen ›</button></div><div class="fstats"><div><span>Entrenos</span><b>' + ls.length + '</b></div><div><span>Tiempo</span><b class="ac">' + durM(dur) + '</b></div><div><span>Volumen</span><b>' + volTxt(vol) + '</b></div><div><span>Series</span><b>' + ser + '</b></div></div></div>';
+  var rg = weekRange(0), ls = logsIn(rg[0], rg[1]), vol = 0;
+  ls.forEach(function (l) { vol += logVol(l); });
+  var h = homeTop(rg, ls, vol);
   h += dlBanner() + bkBanner() + stagCard();
   var rpn = recentPRs(3); if (rpn.length) h += '<div class="card"><div class="wk3h"><b>' + ii('trophy') + ' Récords recientes</b><button class="lk" data-act="sub-rec">Ver todos ›</button></div>' + rpn.map(function (t) { return '<div class="row up">' + esc(prTxt(t)) + '</div>'; }).join('') + '</div>';
   if (!S.logs.length) h += '<div class="empty">' + ic('dumb', 44) + '<p><b>Aún no hay entrenos</b></p><p class="mu sm">Cuando termines uno aparecerá aquí.</p></div>';
@@ -1543,6 +1564,7 @@ main.addEventListener('click', function (e) {
   else if (a === 'rirs') { S.settings.rir = S.settings.rir === false; save(); renderSettings(); }
   else if (a === 'srest') { S.settings.smartRest = S.settings.smartRest === false; save(); renderSettings(); }
   else if (a === 'dlauto') { S.settings.dlAuto = S.settings.dlAuto === false; save(); renderSettings(); }
+  else if (a === 'gotrain') { tab = 'train'; view.sub = null; render(); goTop(); }
   else if (a === 'goprof') { tab = 'prof'; weekOff = 0; render(); goTop(); }
   else if (a === 'more') { view.homeN += 15; renderHome(); }
   else if (a === 'exp') { expanded[b.dataset.id] = !expanded[b.dataset.id]; renderHome(); }
