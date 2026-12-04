@@ -13,8 +13,16 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mi Entreno">
+<style>
+#splash{position:fixed;inset:0;z-index:99;background:#0a0d12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .4s ease}
+#splash.off{opacity:0;pointer-events:none}
+#splash svg{width:96px;height:96px;animation:spl 1s ease-in-out infinite alternate}
+#splash b{font:700 22px/1 system-ui,sans-serif;color:#f2f5f9;letter-spacing:.3px}
+@keyframes spl{from{transform:scale(.94)}to{transform:scale(1.04)}}
+</style>
 </head>
 <body>
+<div id="splash"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#34d98f"><rect x="38" y="46" width="24" height="8" rx="2"/><rect x="24" y="30" width="12" height="40" rx="3"/><rect x="64" y="30" width="12" height="40" rx="3"/><rect x="13" y="38" width="9" height="24" rx="3"/><rect x="78" y="38" width="9" height="24" rx="3"/></g></svg><b>Mi Entreno</b></div>
 <div id="app">
   <main id="main"></main>
   <div id="dock">
