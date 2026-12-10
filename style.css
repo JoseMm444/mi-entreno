@@ -489,3 +489,9 @@ button:active:not(:disabled){transform:scale(.97)}
 .rest-lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .rb{flex:none;min-width:0;padding:6px 8px;font-size:13px}
 .rb.skip{padding:6px 10px}
+
+.dsym{display:flex;align-items:center;justify-content:center;gap:0;margin:12px 0 6px;max-width:100%}
+.dsym .dside{display:flex;gap:2px;align-items:center;min-width:0}
+.dsym .dside.l{flex-direction:row-reverse}
+.dsym .dk{padding:0;flex:0 1 20px;min-width:0;width:20px;font-size:10px;border-radius:5px}
+.dsym .dbar{flex:0 0 14px;height:10px;border-radius:5px;background:var(--mu);margin:0 3px}
