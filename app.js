@@ -82,10 +82,12 @@ function ytUrl(k) { var e = ex(k); var q = 'cómo hacer ' + e.n + (e.m === 'pair
 function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2600); }
 function dayOf(planId, dayId) { var p = PLANS[planId], i; if (p) for (i = 0; i < p.days.length; i++) if (p.days[i].id === dayId) return p.days[i]; for (i = 0; i < S.custom.length; i++) if (S.custom[i].id === dayId) return S.custom[i]; return null; }
 function sug(k) { return Core.suggest(k, ex(k), mode(k) === 'pair' ? 'pair' : 'single', S.logs, S.settings.inv, S.settings.bar); }
+function halfSplit(kg) { var h = Core.r2(kg / 2); if (h <= S.settings.bar) return null; var q = Core.solve(h, 'pair', S.settings.inv, S.settings.bar); return q.exact ? { half: h, r: q } : null; }
 function discText(k, kg) {
-  var r = Core.solve(kg, mode(k) === 'pair' ? 'pair' : 'single', S.settings.inv, S.settings.bar);
+  var one = mode(k) !== 'pair', sp = one ? halfSplit(kg) : null;
+  var r = sp ? sp.r : Core.solve(kg, mode(k) === 'pair' ? 'pair' : 'single', S.settings.inv, S.settings.bar);
   if (!r.perSide.length) return 'solo la mancuerna vacía (' + fmt(S.settings.bar) + ' kg)';
-  return r.perSide.map(function (p) { return (p.count > 1 ? p.count + '×' : '') + fmt(p.size); }).join(' + ') + ' por lado' + (r.exact ? '' : ' (≈' + fmt(r.weight) + ' kg)');
+  return (sp ? '2 mancuernas de ' + fmt(sp.half) + ' kg: ' : '') + r.perSide.map(function (p) { return (p.count > 1 ? p.count + '×' : '') + fmt(p.size); }).join(' + ') + ' por lado' + (r.exact ? '' : ' (≈' + fmt(r.weight) + ' kg)');
 }
 
 /* ---------- audio, vibración y temporizador ---------- */
@@ -153,17 +155,15 @@ function discBlock(md, w) {
     for (i = 0; i < lst.length; i++) if (lst[i] > w + 1e-6) { up = lst[i]; break; }
     h += '<p class="tc dn sm">Con tus discos no se puede formar ' + fmt(w) + ' kg con los dos lados iguales. Te muestro el más cercano por debajo' + (up ? ' (el siguiente es ' + fmt(up) + ' kg)' : '') + '.</p>';
   }
+  var sp = md === 'single' ? halfSplit(r.weight) : null, rr = sp ? sp.r : r, tot = sp ? sp.half : r.weight;
+  if (sp) h += '<p class="tc" style="margin:2px 0 0"><b>2 mancuernas de ' + fmt(sp.half) + ' kg</b><br><span class="mu sm">una en cada mano · ' + fmt(r.weight) + ' kg en total</span></p>';
   var side = '';
-  r.perSide.forEach(function (p) { for (var j = 0; j < p.count; j++) side += '<div class="dk s' + String(p.size).replace('.', '_') + '">' + fmt(p.size) + '</div>'; });
-  var ps = Core.r2((r.weight - S.settings.bar) / 2);
+  rr.perSide.forEach(function (p) { for (var j = 0; j < p.count; j++) side += '<div class="dk s' + String(p.size).replace('.', '_') + '">' + fmt(p.size) + '</div>'; });
+  var ps = Core.r2((tot - S.settings.bar) / 2);
   h += '<div class="dsym"><div class="dside l">' + side + '</div><div class="dbar"></div><div class="dside r">' + side + '</div></div>';
   h += '<p class="tc sm" style="margin:2px 0 6px"><b>' + fmt(ps) + ' kg</b> en cada lado · los dos lados iguales</p>';
-  if (!r.perSide.length) h += '<p class="tc mu">Solo la mancuerna vacía</p>';
-  if (md === 'single' && r.weight > S.settings.bar * 2) {
-    var half = Core.r2(r.weight / 2), r2s = Core.solve(half, 'pair', S.settings.inv, S.settings.bar);
-    if (r2s.exact) h += '<div class="card" style="margin:10px 0 4px;padding:10px 12px"><p class="sm tc" style="margin:0"><b>¿No te caben los discos?</b><br>Usa 2 mancuernas de <b>' + fmt(half) + ' kg</b>, una en cada mano (' + (r2s.perSide.length ? r2s.perSide.map(function (p) { return (p.count > 1 ? p.count + '×' : '') + fmt(p.size); }).join(' + ') + ' por lado' : 'sin discos') + '). Es la misma carga total.</p></div>';
-  }
-  h += '<p class="tc mu sm">La mancuerna vacía pesa ' + fmt(S.settings.bar) + ' kg.<br>' + (md === 'pair' ? 'Pon lo mismo en las dos mancuernas.' : 'Una sola mancuerna, usando discos de tu inventario.') + '<br>Rango posible: ' + fmt(r.min) + ' – ' + fmt(r.max) + ' kg.</p>';
+  if (!rr.perSide.length) h += '<p class="tc mu">Solo la mancuerna vacía</p>';
+  h += '<p class="tc mu sm">La mancuerna vacía pesa ' + fmt(S.settings.bar) + ' kg.<br>' + (md === 'pair' ? 'Pon lo mismo en las dos mancuernas.' : (sp ? 'Monta las dos mancuernas iguales y sujeta una en cada mano.' : 'Una sola mancuerna, usando discos de tu inventario.')) + '<br>Rango posible: ' + fmt(r.min) + ' – ' + fmt(r.max) + ' kg.</p>';
   return h;
 }
 function modal(html) { var m = $('#modal'); m.innerHTML = '<div class="sheet">' + html + '</div>'; m.hidden = false; }
