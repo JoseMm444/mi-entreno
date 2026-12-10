@@ -159,6 +159,10 @@ function discBlock(md, w) {
   h += '<div class="dsym"><div class="dside l">' + side + '</div><div class="dbar"></div><div class="dside r">' + side + '</div></div>';
   h += '<p class="tc sm" style="margin:2px 0 6px"><b>' + fmt(ps) + ' kg</b> en cada lado · los dos lados iguales</p>';
   if (!r.perSide.length) h += '<p class="tc mu">Solo la mancuerna vacía</p>';
+  if (md === 'single' && r.weight > S.settings.bar * 2) {
+    var half = Core.r2(r.weight / 2), r2s = Core.solve(half, 'pair', S.settings.inv, S.settings.bar);
+    if (r2s.exact) h += '<div class="card" style="margin:10px 0 4px;padding:10px 12px"><p class="sm tc" style="margin:0"><b>¿No te caben los discos?</b><br>Usa 2 mancuernas de <b>' + fmt(half) + ' kg</b>, una en cada mano (' + (r2s.perSide.length ? r2s.perSide.map(function (p) { return (p.count > 1 ? p.count + '×' : '') + fmt(p.size); }).join(' + ') + ' por lado' : 'sin discos') + '). Es la misma carga total.</p></div>';
+  }
   h += '<p class="tc mu sm">La mancuerna vacía pesa ' + fmt(S.settings.bar) + ' kg.<br>' + (md === 'pair' ? 'Pon lo mismo en las dos mancuernas.' : 'Una sola mancuerna, usando discos de tu inventario.') + '<br>Rango posible: ' + fmt(r.min) + ' – ' + fmt(r.max) + ' kg.</p>';
   return h;
 }
