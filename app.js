@@ -1159,11 +1159,12 @@ function ntClose() {
 function ntSync(alert) {
   if (!NT.ok) return; if (alert) NT.al = true; clearTimeout(NT.t); NT.t = setTimeout(ntPost, 250);
 }
-function ntBar(f) {
+function ntBar(f, txt) {
   try {
-    f = Math.max(0, Math.min(1, f)); var c = document.createElement('canvas'); c.width = 800; c.height = 200; var g = c.getContext('2d'), x = 20, y = 84, w = 760, h = 32, r = 16;
+    f = Math.max(0, Math.min(1, f)); var c = document.createElement('canvas'); c.width = 800; c.height = 120; var g = c.getContext('2d'), x = 20, y = 66, w = 760, h = 32, r = 16;
     function rr(ww) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + h, r); g.arcTo(x + ww, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); }
-    g.fillStyle = 'rgba(128,140,134,.45)'; rr(w); g.fill();
+    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 6; g.fillStyle = '#ffffff'; g.font = '700 44px Roboto, Arial, sans-serif'; g.textBaseline = 'alphabetic'; g.fillText(txt, x, 50);
+    g.shadowBlur = 0; g.fillStyle = 'rgba(128,140,134,.45)'; rr(w); g.fill();
     if (f > 0.01) { g.fillStyle = '#3ddc97'; rr(Math.max(2 * r, w * f)); g.fill(); }
     return c.toDataURL('image/png');
   } catch (e) { return null; }
@@ -1172,15 +1173,15 @@ function ntPost() {
   var al = NT.al; NT.al = false;
   if (!S.draft) { ntClose(); return; }
   if (!ntOn()) return;
-  var c = ntCur(), resting = R.end > Date.now(), t, b, acts = [], det = '', img = null;
+  var c = ntCur(), resting = R.end > Date.now(), t, b, acts = [], det = '', img = null, rt = '';
   if (!c) { t = 'Entreno completado'; b = 'Abre la app para terminarlo y guardarlo.'; }
   else {
     var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
     det = 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps')));
-    if (resting) { var lf = Math.max(0, (R.end - Date.now()) / 1000), fl = Math.round(Math.min(1, lf / (R.total || 1)) * 16); t = 'Descanso · ' + mmss(lf); b = 'Siguiente: ' + exN(k) + ' · ' + det; img = ntBar(lf / (R.total || 1)); acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
+    if (resting) { var lf = Math.max(0, (R.end - Date.now()) / 1000), fl = Math.round(Math.min(1, lf / (R.total || 1)) * 16); t = exN(k); b = 'Siguiente: ' + det; rt = 'Descanso ' + mmss(lf); img = ntBar(lf / (R.total || 1), rt); acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
     else { t = exN(k); b = det; acts = [{ action: 'done', title: '✓ Completar serie' }]; }
   }
-  var sig = t + '|' + b; if (sig === NT.sig) return; NT.sig = sig;
+  var sig = t + '|' + b + '|' + rt; if (sig === NT.sig) return; NT.sig = sig;
   var o = { body: b, tag: 'wk', renotify: !!al, silent: !al, requireInteraction: true, icon: 'icon-192.png', badge: 'badge-96.png', actions: acts };
   if (al) o.vibrate = [250, 100, 250];
   if (img) o.image = img;
