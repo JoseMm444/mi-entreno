@@ -1168,7 +1168,7 @@ function ntPost() {
   else {
     var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
     det = 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps')));
-    if (resting) { t = 'Descanso · ' + mmss((R.end - Date.now()) / 1000); b = 'Siguiente: ' + exN(k) + ' · ' + det; acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
+    if (resting) { var lf = Math.max(0, (R.end - Date.now()) / 1000), fl = Math.round(Math.min(1, lf / (R.total || 1)) * 16); t = 'Descanso · ' + mmss(lf); b = new Array(fl + 1).join('█') + new Array(17 - fl).join('░') + '\nSiguiente: ' + exN(k) + ' · ' + det; acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
     else { t = exN(k); b = det; acts = [{ action: 'done', title: '✓ Completar serie' }]; }
   }
   var sig = t + '|' + b; if (sig === NT.sig) return; NT.sig = sig;
