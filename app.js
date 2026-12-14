@@ -127,7 +127,7 @@ function startRest(sec, label) {
   clearTimeout(R.hideT); R.end = Date.now() + sec * 1000; R.total = sec; R.label = label || 'Descanso';
   var el = $('#rest'); el.hidden = false; el.classList.remove('ring'); $('#restLbl').textContent = R.label;
   beeps(sec); keepAlive(true); clearInterval(R.iv); R.iv = setInterval(tick, 250); tick();
-  clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, sec * 1000 + 300); ntSync();
+  clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, sec * 1000 + 300); ntSync(); ntRestSw();
 }
 function tick() {
   if (!R.end) return;
@@ -139,8 +139,8 @@ function tick() {
   $('#restTime').textContent = mmss(left); $('#restFill').style.width = (left / R.total * 100) + '%';
   var rs = Math.round(left); if (NT.ok && rs !== NT.rs) { NT.rs = rs; ntPost(); }
 }
-function stopRest() { clearTimeout(R.ntT); ntSync(); keepAlive(false); clearInterval(R.iv); clearTimeout(R.hideT); R.end = 0; cancelBeeps(); $('#rest').hidden = true; $('#restVolRow').hidden = true; }
-function adjRest(d) { if (!R.end) return; R.end += d * 1000; R.total = Math.max(R.total, (R.end - Date.now()) / 1000); beeps(Math.max(0, (R.end - Date.now()) / 1000)); tick(); clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, Math.max(0, R.end - Date.now()) + 300); ntSync(); }
+function stopRest() { clearTimeout(R.ntT); ntSw({ t: 'rest-stop' }); ntSync(); keepAlive(false); clearInterval(R.iv); clearTimeout(R.hideT); R.end = 0; cancelBeeps(); $('#rest').hidden = true; $('#restVolRow').hidden = true; }
+function adjRest(d) { if (!R.end) return; R.end += d * 1000; R.total = Math.max(R.total, (R.end - Date.now()) / 1000); beeps(Math.max(0, (R.end - Date.now()) / 1000)); tick(); clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, Math.max(0, R.end - Date.now()) + 300); ntSync(); ntRestSw(); }
 function wake(on) {
   try {
     if (on && navigator.wakeLock && !R.wake) navigator.wakeLock.request('screen').then(function (w) { R.wake = w; w.addEventListener('release', function () { R.wake = null; }); }).catch(function () {});
@@ -1169,8 +1169,15 @@ function ntBar(f, txt) {
     return c.toDataURL('image/png');
   } catch (e) { return null; }
 }
+function ntInfo() {
+  var c = ntCur(); if (!c) return { name: 'Entreno completado', det: 'Abre la app para terminarlo y guardarlo.' };
+  var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
+  return { name: exN(k), det: 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps'))) };
+}
+function ntSw(m) { if (!NT.ok) return; try { navigator.serviceWorker.ready.then(function (r) { if (r.active) r.active.postMessage(m); }); } catch (e) {} }
+function ntRestSw() { if (!S.draft || !ntOn()) return; var i = ntInfo(); ntSw({ t: 'rest', end: R.end, total: R.total, name: i.name, det: i.det }); }
 function ntPost() {
-  var al = NT.al; NT.al = false;
+  var al = NT.al && !document.hidden; NT.al = false;
   if (!S.draft) { ntClose(); return; }
   if (!ntOn()) return;
   var c = ntCur(), resting = R.end > Date.now(), t, b, acts = [], det = '', img = null, rt = '';
