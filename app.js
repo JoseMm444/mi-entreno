@@ -1178,7 +1178,7 @@ function ntPost() {
   else {
     var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
     det = 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps')));
-    if (resting) { var lf = Math.max(0, (R.end - Date.now()) / 1000), fl = Math.round(Math.min(1, lf / (R.total || 1)) * 16); t = exN(k); b = 'Siguiente: ' + det; rt = 'Descanso ' + mmss(lf); img = ntBar(lf / (R.total || 1), rt); acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
+    if (resting) { var lf = Math.max(0, (R.end - Date.now()) / 1000), fl = Math.round(Math.min(1, lf / (R.total || 1)) * 16); t = exN(k); rt = 'Descanso ' + mmss(lf); b = rt + ' · Siguiente: ' + det; img = ntBar(lf / (R.total || 1), rt); acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
     else { t = exN(k); b = det; acts = [{ action: 'done', title: '✓ Completar serie' }]; }
   }
   var sig = t + '|' + b + '|' + rt; if (sig === NT.sig) return; NT.sig = sig;
