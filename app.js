@@ -93,7 +93,7 @@ function discText(k, kg) {
 
 /* ---------- audio, vibración y temporizador ---------- */
 /* notificación del entreno: ver más abajo (ntSync) */
-var NT = { ok: ('serviceWorker' in navigator) && ('Notification' in window) && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0, sig: '', t: 0, al: false };
+var NT = { ok: ('serviceWorker' in navigator) && ('Notification' in window) && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0, sig: '', t: 0, al: false, rs: -1 };
 var R = { end: 0, total: 0, iv: null, nodes: [], ac: null, label: '', hideT: null, wake: null };
 var TONES = {
   beep: { name: 'Pitido', k: 1, p: [{ f: 880, at: 0, d: .25, t: 'sine' }, { f: 880, at: .35, d: .25, t: 'sine' }, { f: 1175, at: .7, d: .55, t: 'sine' }] },
@@ -137,6 +137,7 @@ function tick() {
     el.classList.add('ring'); vibrate(); ntSync(true); R.hideT = setTimeout(function () { el.hidden = true; el.classList.remove('ring'); keepAlive(false); }, 7000); return;
   }
   $('#restTime').textContent = mmss(left); $('#restFill').style.width = (left / R.total * 100) + '%';
+  var rs = Math.round(left); if (NT.ok && rs !== NT.rs) { NT.rs = rs; ntPost(); }
 }
 function stopRest() { clearTimeout(R.ntT); ntSync(); keepAlive(false); clearInterval(R.iv); clearTimeout(R.hideT); R.end = 0; cancelBeeps(); $('#rest').hidden = true; $('#restVolRow').hidden = true; }
 function adjRest(d) { if (!R.end) return; R.end += d * 1000; R.total = Math.max(R.total, (R.end - Date.now()) / 1000); beeps(Math.max(0, (R.end - Date.now()) / 1000)); tick(); clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, Math.max(0, R.end - Date.now()) + 300); ntSync(); }
@@ -1167,7 +1168,7 @@ function ntPost() {
   else {
     var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
     det = 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps')));
-    if (resting) { var d = new Date(R.end); t = 'Descanso · hasta las ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); b = 'Siguiente: ' + exN(k) + ' · ' + det; acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
+    if (resting) { t = 'Descanso · ' + mmss((R.end - Date.now()) / 1000); b = 'Siguiente: ' + exN(k) + ' · ' + det; acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
     else { t = exN(k); b = det; acts = [{ action: 'done', title: '✓ Completar serie' }]; }
   }
   var sig = t + '|' + b; if (sig === NT.sig) return; NT.sig = sig;
