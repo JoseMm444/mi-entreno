@@ -329,7 +329,7 @@ function newSets(k) {
 }
 function beginDraft(dayId, keys) {
   if (S.draft) { view.wk = true; render(); toast('Sigues con tu entreno en curso'); return; }
-  ctxDay = dayId; var sets = {};
+  UNDO = []; ctxDay = dayId; var sets = {};
   keys.forEach(function (k) { sets[k] = newSets(k); });
   var bn = {}; keys.forEach(function (k) { bn[k] = sets[k].length; });
   S.draft = { planId: S.settings.plan, dayId: dayId, startedAt: Date.now(), sets: sets, rest: {}, tech: {}, ss: [], dl: dlActive(), base: dayId ? { ex: keys.slice(), n: bn } : null };
@@ -500,7 +500,7 @@ function renderWorkout() {
   var h = '<div class="top wkt"><button class="ib" data-act="min" aria-label="Minimizar entreno">' + ic('down', 26) + '</button><div class="t">' + esc(day ? day.name : 'Entrenamiento libre') + '</div><button class="btn-ac fin-b" data-act="finish">Terminar</button></div>';
   h += '<div class="wstats"><div><span>Duración</span><b id="wkDur" class="ac">' + durS((Date.now() - d.startedAt) / 1000) + '</b></div><div><span>Volumen</span><b id="wkVol">' + volTxt(st.v) + '</b></div><div><span>Series</span><b id="wkSets">' + st.s + '</b></div></div>';
   h += '<div class="wprog"><div class="bar5"><i id="wkBar" style="width:' + (st.t ? Math.round(st.s / st.t * 100) : 0) + '%"></i></div><span id="wkProg" class="mu sm">' + st.s + ' de ' + st.t + ' series</span></div>';
-  h += ssBanner();
+  h += ssBanner() + undoBar();
   if (ks.length && S.settings.rir !== false) h += '<button class="mode rirb" data-act="rirg">' + ii('target') + ' Guía de esfuerzo</button>';
   if (!ks.length) h += '<div class="empty">' + ic('dumb', 44) + '<p><b>Empieza añadiendo un ejercicio</b></p><p class="mu sm">Elige uno de tu biblioteca y registra tus series.</p></div>';
   ks.forEach(function (k) { h += exHTML(k); });
@@ -542,7 +542,7 @@ function confirmDiscard() {
   if (!S.draft) return;
   modal('<h2 style="margin-top:0">¿Cancelar entrenamiento?</h2><p class="mu">Se perderá todo lo que has registrado en este entreno.</p><button class="btn-da btn-w" data-m="disc-yes" style="min-height:52px;font-weight:700">Descartar entrenamiento</button><button class="btn-w" data-m="close" style="margin-top:8px">Seguir entrenando</button>');
 }
-function discardWorkout() { ntClose(); S.draft = null; view.wk = false; save(); cloudDelDraft(); stopRest(); wake(false); closeModal(); render(); }
+function discardWorkout() { UNDO = []; ntClose(); S.draft = null; view.wk = false; save(); cloudDelDraft(); stopRest(); wake(false); closeModal(); render(); }
 function finishWorkout(opts) {
   var d = S.draft, sets = {}, any = false;
   Object.keys(d.sets).forEach(function (k) { var a = d.sets[k]; if (a.some(function (x) { return x.done; })) any = true; sets[k] = a.map(function (x) { var o = { kg: x.kg, reps: x.reps, tgt: x.tgt, done: !!x.done }; if (x.mt) { o.mt = x.mt; o.parts = x.parts; } return o; }); });
@@ -550,7 +550,7 @@ function finishWorkout(opts) {
   var day = draftDay(); if (opts && opts.save) applyRoutineChanges(d);
   var log = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Core.ymd(new Date()), ts: Date.now(), plan: d.planId, dayId: d.dayId, dayName: day ? day.name + ' · ' + day.tag : 'Entrenamiento libre', dur: Math.round((Date.now() - d.startedAt) / 1000), sets: sets };
   if (d.dl) log.dl = true;
-  S.logs.push(log); S.logs.sort(function (a, b) { return a.ts - b.ts; }); ntClose(); S.draft = null; view.wk = false; save(); cloudLog(log); cloudDelDraft(); stopRest(); wake(false);
+  S.logs.push(log); S.logs.sort(function (a, b) { return a.ts - b.ts; }); UNDO = []; ntClose(); S.draft = null; view.wk = false; save(); cloudLog(log); cloudDelDraft(); stopRest(); wake(false);
   var vol = logVol(log), series = 0, ups = [];
   Object.keys(sets).forEach(function (k) { var dn = sets[k].filter(function (x) { return x.done; }).length; series += dn; if (!dn) return; var s = sug(k); if (s.action === 'up') ups.push(ex(k).n + ': ' + (s.kg != null ? wd(s.cur) + ' → ' + wu(s.kg) : s.t + ' s')); });
   tab = 'home'; view.sub = null; render(); window.scrollTo(0, 0);
@@ -571,7 +571,7 @@ function toggleMode(k) {
 }
 function openExMenu(k) {
   mk = k; var e = ex(k), w = isW(k), n = S.draft.sets[k].length;
-  modal('<h2 style="margin-top:0">' + esc(e.n) + '</h2><div class="menu">' + mi('play', 'Cómo se hace', 'x-vid') + (w ? mi('calc', 'Calculadora de discos', 'x-disc') : '') + (w && !e.x ? mi('swap', 'Cambiar a ' + (mode(k) === 'pair' ? '1 mancuerna' : '2 mancuernas'), 'x-mode') : '') + (e.m !== 'cardio' ? mi('dumb', 'Técnica de intensidad / superserie', 'x-tech') : '') + (e.m !== 'cardio' ? mi('clock', 'Temporizador de descanso', 'x-rest') : '') + (sessionsOf(baseOf(k)).length ? mi('trophy', 'Ver mi progreso', 'x-prog') : '') + (n > 1 && e.m !== 'cardio' ? mi('minus', 'Quitar última serie', 'x-delset') : '') + mi('trash', 'Quitar ejercicio', 'x-rm', 'da') + '</div><button class="btn-w" data-m="close" style="margin-top:6px">Cerrar</button>');
+  modal('<h2 style="margin-top:0">' + esc(e.n) + '</h2><div class="menu">' + mi('play', 'Cómo se hace', 'x-vid') + (w ? mi('calc', 'Calculadora de discos', 'x-disc') : '') + (w && !e.x ? mi('swap', 'Cambiar a ' + (mode(k) === 'pair' ? '1 mancuerna' : '2 mancuernas'), 'x-mode') : '') + (e.m !== 'cardio' ? mi('dumb', 'Técnica de intensidad / superserie', 'x-tech') : '') + (e.m !== 'cardio' ? mi('clock', 'Temporizador de descanso', 'x-rest') : '') + (sessionsOf(baseOf(k)).length ? mi('trophy', 'Ver mi progreso', 'x-prog') : '') + (n > 1 && e.m !== 'cardio' ? mi('minus', 'Quitar última serie', 'x-delset') : '') + mi('swap', 'Cambiar por otro ejercicio', 'x-swap') + mi('trash', 'Quitar ejercicio', 'x-rm', 'da') + '</div><button class="btn-w" data-m="close" style="margin-top:6px">Cerrar</button>');
 }
 function openRestPick(k) {
   mk = k; var cur = restEff(k), v = [0, 30, 45, 60, 90, 120, 150, 180, 240]; if (v.indexOf(cur) < 0) { v.push(cur); v.sort(function (a, b) { return a - b; }); }
@@ -579,16 +579,41 @@ function openRestPick(k) {
 }
 
 /* ---------- selector de ejercicios ---------- */
-function pkCount() { var b = $('#pkok'); if (!b) return; var n = pk.sel.length; b.disabled = !n; b.textContent = n ? (pk.mode === 'new' ? 'Crear rutina' : 'Añadir') + ' (' + n + ')' : 'Elige ejercicios'; }
+function pkCount() { var b = $('#pkok'); if (!b) return; var n = pk.sel.length; b.disabled = !n; b.textContent = n ? (pk.mode === 'swap' ? 'Cambiar' : (pk.mode === 'new' ? 'Crear rutina' : 'Añadir') + ' (' + n + ')') : 'Elige ejercicios'; }
 function openPicker(mo) {
-  var skip = mo === 'wk' ? Object.keys(S.draft.sets) : (mo === 'edit' ? keysOf(dayOf(S.settings.plan, view.edit)) : []);
+  var skip = (mo === 'wk' || mo === 'swap') ? Object.keys(S.draft.sets) : (mo === 'edit' ? keysOf(dayOf(S.settings.plan, view.edit)) : []);
   pk = { mode: mo, sel: [], q: '', skip: skip, g: 'Todos' };
-  modal('<h2 style="margin-top:0">' + (mo === 'new' ? 'Nueva rutina' : 'Añadir ejercicio') + '</h2>' + (mo === 'new' ? '<input type="text" id="pkname" class="txt" placeholder="Nombre de la rutina" maxlength="40">' : '') + '<input type="search" class="srch" data-pk="q" placeholder="Buscar ejercicio"><div id="pkg"></div><div id="pklist" class="pklist"></div><button class="btn-ac btn-w" data-m="pk-ok" id="pkok" disabled style="min-height:50px">Elige ejercicios</button><button class="btn-w" data-m="close" style="margin-top:8px">Cancelar</button>');
+  modal('<h2 style="margin-top:0">' + (mo === 'new' ? 'Nueva rutina' : (mo === 'swap' ? 'Cambiar ' + esc(exN(mk)) + ' por…' : 'Añadir ejercicio')) + '</h2>' + (mo === 'new' ? '<input type="text" id="pkname" class="txt" placeholder="Nombre de la rutina" maxlength="40">' : '') + '<input type="search" class="srch" data-pk="q" placeholder="Buscar ejercicio"><div id="pkg"></div><div id="pklist" class="pklist"></div><button class="btn-ac btn-w" data-m="pk-ok" id="pkok" disabled style="min-height:50px">Elige ejercicios</button><button class="btn-w" data-m="close" style="margin-top:8px">Cancelar</button>');
   pkRender();
+}
+/* ---------- cambiar ejercicio y deshacer cambios dentro del entreno ---------- */
+var UNDO = [];
+function undoAdd(label, fn) { UNDO.push({ l: label, fn: fn }); if (UNDO.length > 15) UNDO.shift(); }
+function undoRun() {
+  var u = UNDO.pop(); if (!u || !S.draft) return; u.fn(); save(); render(); toast('Deshecho: ' + u.l);
+}
+function toastU(t) {
+  document.querySelectorAll('.toast.tun').forEach(function (x) { x.remove(); });
+  var d = document.createElement('div'); d.className = 'toast tun'; d.innerHTML = esc(t) + ' <button class="tu">Deshacer</button>';
+  d.querySelector('.tu').onclick = function () { d.remove(); undoRun(); };
+  document.body.appendChild(d); setTimeout(function () { d.remove(); }, 7000);
+}
+function undoBar() { var u = UNDO[UNDO.length - 1]; return u ? '<button class="mode undob" data-act="undo">↶ Deshacer: ' + esc(u.l) + '</button>' : ''; }
+function setsOrder(order) { var d = S.draft, out = {}; order.forEach(function (k) { if (d.sets[k]) out[k] = d.sets[k]; }); Object.keys(d.sets).forEach(function (k) { if (!out[k]) out[k] = d.sets[k]; }); d.sets = out; }
+function rmEx(k) {
+  var d = S.draft, pos = Object.keys(d.sets).indexOf(k), old = d.sets[k]; delete d.sets[k];
+  undoAdd('quitar ' + exN(k), function () { var o = Object.keys(d.sets); d.sets[k] = old; o.splice(pos, 0, k); setsOrder(o); });
+}
+function swapWk(old, nw) {
+  var d = S.draft, oldSets = d.sets[old], ss = JSON.stringify(d.ss || []), out = {};
+  Object.keys(d.sets).forEach(function (k) { if (k === old) out[nw] = newSets(nw); else out[k] = d.sets[k]; }); d.sets = out;
+  d.ss = (d.ss || []).map(function (p) { return p.map(function (x) { return x === old ? nw : x; }); });
+  undoAdd('cambiar ' + exN(old) + ' por ' + exN(nw), function () { var o2 = {}; Object.keys(d.sets).forEach(function (k) { if (k === nw) o2[old] = oldSets; else o2[k] = d.sets[k]; }); d.sets = o2; d.ss = JSON.parse(ss); });
 }
 function pickOk() {
   if (!pk || !pk.sel.length) return; var sel = pk.sel.slice();
-  if (pk.mode === 'wk' && S.draft) { sel.forEach(function (k) { S.draft.sets[k] = newSets(k); }); save(); closeModal(); render(); }
+  if (pk.mode === 'swap' && S.draft && S.draft.sets[mk]) { var nw = sel[0]; swapWk(mk, nw); save(); closeModal(); render(); toastU('Cambiado por ' + exN(nw)); }
+  else if (pk.mode === 'wk' && S.draft) { sel.forEach(function (k) { S.draft.sets[k] = newSets(k); }); undoAdd('añadir ' + (sel.length > 1 ? sel.length + ' ejercicios' : exN(sel[0])), function () { sel.forEach(function (k) { delete S.draft.sets[k]; }); }); save(); closeModal(); render(); toastU(sel.length > 1 ? 'Ejercicios añadidos' : 'Añadido: ' + exN(sel[0])); }
   else if (pk.mode === 'edit') { var ed = ensureEdit(view.edit); sel.forEach(function (k) { if (ed.ex.indexOf(k) < 0) ed.ex.push(k); }); save(); closeModal(); renderEdit(); }
   else if (pk.mode === 'new') {
     var nm = ($('#pkname').value || '').trim() || 'Nueva rutina', id = 'c' + Date.now().toString(36);
@@ -1582,7 +1607,7 @@ $('#modal').addEventListener('click', function (e) {
   else if (a === 'fin-keep') { closeModal(); finishWorkout(); }
   else if (a === 'disc-yes') discardWorkout();
   else if (a === 'logdel') { S.logs = S.logs.filter(function (l) { return l.id !== b.dataset.id; }); save(); cloudDelLog(b.dataset.id); closeModal(); render(); }
-  else if (a === 'pk-t') { var i = pk.sel.indexOf(k); if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push(k); b.classList.toggle('sel', i < 0); pkCount(); }
+  else if (a === 'pk-t') { var i = pk.sel.indexOf(k); if (pk.mode === 'swap') { pk.sel = i >= 0 ? [] : [k]; pkRender(); pkCount(); } else { if (i >= 0) pk.sel.splice(i, 1); else pk.sel.push(k); b.classList.toggle('sel', i < 0); pkCount(); } }
   else if (a === 'pk-g') { pk.g = b.dataset.v; pkRender(); }
   else if (a === 'lib-add') { modal('<h2 style="margin-top:0">Añadir a una rutina</h2><div class="menu">' + allDays().map(function (d) { return '<button class="mi" data-m="lib-do" data-d="' + d.id + '" data-k="' + k + '"><span>' + esc(d.name + ' · ' + d.tag) + '</span></button>'; }).join('') + '</div><button class="btn-w" data-m="close" style="margin-top:6px">Cancelar</button>'); }
   else if (a === 'lib-do') { addToRoutine(b.dataset.d, k); closeModal(); }
@@ -1615,8 +1640,9 @@ $('#modal').addEventListener('click', function (e) {
   else if (a === 'x-mode') { closeModal(); toggleMode(mk); }
   else if (a === 'x-rest') openRestPick(mk);
   else if (a === 'rest') { S.draft.rest = S.draft.rest || {}; S.draft.rest[mk] = +b.dataset.v; save(); closeModal(); refreshCard(mk); }
-  else if (a === 'x-delset') { var arr = S.draft.sets[mk]; if (arr.length > 1) arr.pop(); save(); closeModal(); refreshCard(mk); updateStats(); }
-  else if (a === 'x-rm') { delete S.draft.sets[mk]; save(); closeModal(); render(); }
+  else if (a === 'x-delset') { var arr = S.draft.sets[mk], kk = mk; if (arr.length > 1) { var pp = arr.pop(); undoAdd('quitar serie', function () { if (S.draft.sets[kk]) S.draft.sets[kk].push(pp); }); toastU('Serie quitada'); } save(); closeModal(); refreshCard(mk); updateStats(); }
+  else if (a === 'x-swap') { closeModal(); openPicker('swap'); }
+  else if (a === 'x-rm') { var rk = mk; rmEx(rk); save(); closeModal(); render(); toastU('Quitado: ' + exN(rk)); }
   else if (a === 'r-edit') { closeModal(); view.edit = mk; view.detail = null; view.resetArm = false; render(); goTop(); }
   else if (a === 'r-dup') {
     var d = dayOf(S.settings.plan, mk), nid = 'c' + Date.now().toString(36), ks = keysOf(d), ed = S.edits[mk];
@@ -1706,6 +1732,7 @@ main.addEventListener('click', function (e) {
   else if (a === 'pm') { view.pm = b.dataset.v; renderProfile(); }
   else if (a === 'wk') { weekOff = Math.min(0, weekOff + (+b.dataset.v)); var th = weekRange(weekOff)[0]; th = new Date(th.getFullYear(), th.getMonth(), th.getDate() + 3); calOff = Math.min(0, monthOff(th)); calSel = null; renderProfile(); }
   else if (a === 'start') startWorkout(b.dataset.d);
+  else if (a === 'undo') { undoRun(); }
   else if (a === 'min') { view.wk = false; render(); goTop(); }
   else if (a === 'finish') confirmFinish();
   else if (a === 'abandon') confirmDiscard();

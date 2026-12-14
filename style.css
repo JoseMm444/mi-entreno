@@ -495,3 +495,6 @@ button:active:not(:disabled){transform:scale(.97)}
 .dsym .dside.l{flex-direction:row-reverse}
 .dsym .dk{padding:0;flex:0 1 20px;min-width:0;width:20px;font-size:10px;border-radius:5px}
 .dsym .dbar{flex:0 0 14px;height:10px;border-radius:5px;background:var(--mu);margin:0 3px}
+
+.toast .tu{margin-left:10px;background:none;border:0;color:var(--ac);font-weight:700;font-size:14px;padding:6px 4px;cursor:pointer}
+.undob{margin:6px 0}
