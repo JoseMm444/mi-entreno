@@ -19,6 +19,7 @@ function profRef() { return cloud.db.doc('data/users/' + cloud.uid + '/profile')
 function save(touch) {
   if (touch !== false) S.updatedAt = Date.now();
   try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  if (NT.ok && S.draft) ntSync();
   if (!cloud.ok) return;
   clearTimeout(cloud.timer);
   cloud.timer = setTimeout(function () {
@@ -91,6 +92,8 @@ function discText(k, kg) {
 }
 
 /* ---------- audio, vibración y temporizador ---------- */
+/* notificación del entreno: ver más abajo (ntSync) */
+var NT = { ok: ('serviceWorker' in navigator) && ('Notification' in window) && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0, sig: '', t: 0, al: false };
 var R = { end: 0, total: 0, iv: null, nodes: [], ac: null, label: '', hideT: null, wake: null };
 var TONES = {
   beep: { name: 'Pitido', k: 1, p: [{ f: 880, at: 0, d: .25, t: 'sine' }, { f: 880, at: .35, d: .25, t: 'sine' }, { f: 1175, at: .7, d: .55, t: 'sine' }] },
@@ -124,18 +127,19 @@ function startRest(sec, label) {
   clearTimeout(R.hideT); R.end = Date.now() + sec * 1000; R.total = sec; R.label = label || 'Descanso';
   var el = $('#rest'); el.hidden = false; el.classList.remove('ring'); $('#restLbl').textContent = R.label;
   beeps(sec); keepAlive(true); clearInterval(R.iv); R.iv = setInterval(tick, 250); tick();
+  clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, sec * 1000 + 300); ntSync();
 }
 function tick() {
   if (!R.end) return;
   var left = (R.end - Date.now()) / 1000, el = $('#rest');
   if (left <= 0) {
     clearInterval(R.iv); R.end = 0; $('#restTime').textContent = '0:00'; $('#restFill').style.width = '0%'; $('#restLbl').textContent = '¡A por la siguiente serie!';
-    el.classList.add('ring'); vibrate(); R.hideT = setTimeout(function () { el.hidden = true; el.classList.remove('ring'); keepAlive(false); }, 7000); return;
+    el.classList.add('ring'); vibrate(); ntSync(true); R.hideT = setTimeout(function () { el.hidden = true; el.classList.remove('ring'); keepAlive(false); }, 7000); return;
   }
   $('#restTime').textContent = mmss(left); $('#restFill').style.width = (left / R.total * 100) + '%';
 }
-function stopRest() { keepAlive(false); clearInterval(R.iv); clearTimeout(R.hideT); R.end = 0; cancelBeeps(); $('#rest').hidden = true; $('#restVolRow').hidden = true; }
-function adjRest(d) { if (!R.end) return; R.end += d * 1000; R.total = Math.max(R.total, (R.end - Date.now()) / 1000); beeps(Math.max(0, (R.end - Date.now()) / 1000)); tick(); }
+function stopRest() { clearTimeout(R.ntT); ntSync(); keepAlive(false); clearInterval(R.iv); clearTimeout(R.hideT); R.end = 0; cancelBeeps(); $('#rest').hidden = true; $('#restVolRow').hidden = true; }
+function adjRest(d) { if (!R.end) return; R.end += d * 1000; R.total = Math.max(R.total, (R.end - Date.now()) / 1000); beeps(Math.max(0, (R.end - Date.now()) / 1000)); tick(); clearTimeout(R.ntT); R.ntT = setTimeout(function () { ntSync(true); }, Math.max(0, R.end - Date.now()) + 300); ntSync(); }
 function wake(on) {
   try {
     if (on && navigator.wakeLock && !R.wake) navigator.wakeLock.request('screen').then(function (w) { R.wake = w; w.addEventListener('release', function () { R.wake = null; }); }).catch(function () {});
@@ -328,7 +332,7 @@ function beginDraft(dayId, keys) {
   keys.forEach(function (k) { sets[k] = newSets(k); });
   var bn = {}; keys.forEach(function (k) { bn[k] = sets[k].length; });
   S.draft = { planId: S.settings.plan, dayId: dayId, startedAt: Date.now(), sets: sets, rest: {}, tech: {}, ss: [], dl: dlActive(), base: dayId ? { ex: keys.slice(), n: bn } : null };
-  view.wk = true; view.detail = null; view.edit = null; view.sub = null; save(); audio(); wake(true); render(); window.scrollTo(0, 0);
+  view.wk = true; view.detail = null; view.edit = null; view.sub = null; save(); audio(); wake(true); ntAsk(); render(); window.scrollTo(0, 0);
 }
 function startWorkout(dayId) { var d = dayOf(S.settings.plan, dayId); if (!d) return; beginDraft(dayId, keysOf(d)); }
 function startEmpty() { beginDraft(null, []); }
@@ -537,7 +541,7 @@ function confirmDiscard() {
   if (!S.draft) return;
   modal('<h2 style="margin-top:0">¿Cancelar entrenamiento?</h2><p class="mu">Se perderá todo lo que has registrado en este entreno.</p><button class="btn-da btn-w" data-m="disc-yes" style="min-height:52px;font-weight:700">Descartar entrenamiento</button><button class="btn-w" data-m="close" style="margin-top:8px">Seguir entrenando</button>');
 }
-function discardWorkout() { S.draft = null; view.wk = false; save(); cloudDelDraft(); stopRest(); wake(false); closeModal(); render(); }
+function discardWorkout() { ntClose(); S.draft = null; view.wk = false; save(); cloudDelDraft(); stopRest(); wake(false); closeModal(); render(); }
 function finishWorkout(opts) {
   var d = S.draft, sets = {}, any = false;
   Object.keys(d.sets).forEach(function (k) { var a = d.sets[k]; if (a.some(function (x) { return x.done; })) any = true; sets[k] = a.map(function (x) { var o = { kg: x.kg, reps: x.reps, tgt: x.tgt, done: !!x.done }; if (x.mt) { o.mt = x.mt; o.parts = x.parts; } return o; }); });
@@ -545,7 +549,7 @@ function finishWorkout(opts) {
   var day = draftDay(); if (opts && opts.save) applyRoutineChanges(d);
   var log = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: Core.ymd(new Date()), ts: Date.now(), plan: d.planId, dayId: d.dayId, dayName: day ? day.name + ' · ' + day.tag : 'Entrenamiento libre', dur: Math.round((Date.now() - d.startedAt) / 1000), sets: sets };
   if (d.dl) log.dl = true;
-  S.logs.push(log); S.logs.sort(function (a, b) { return a.ts - b.ts; }); S.draft = null; view.wk = false; save(); cloudLog(log); cloudDelDraft(); stopRest(); wake(false);
+  S.logs.push(log); S.logs.sort(function (a, b) { return a.ts - b.ts; }); ntClose(); S.draft = null; view.wk = false; save(); cloudLog(log); cloudDelDraft(); stopRest(); wake(false);
   var vol = logVol(log), series = 0, ups = [];
   Object.keys(sets).forEach(function (k) { var dn = sets[k].filter(function (x) { return x.done; }).length; series += dn; if (!dn) return; var s = sug(k); if (s.action === 'up') ups.push(ex(k).n + ': ' + (s.kg != null ? wd(s.cur) + ' → ' + wu(s.kg) : s.t + ' s')); });
   tab = 'home'; view.sub = null; render(); window.scrollTo(0, 0);
@@ -758,7 +762,7 @@ function renderSettings() {
   h += '<h2>Sonido del descanso</h2><div class="card"><div class="fld"><span>Volumen del aviso<br><span class="mu sm fine">Independiente del volumen del móvil</span></span><b class="tc" id="volN">' + Math.round(s.vol * 100) + ' %</b></div><input type="range" min="0" max="100" step="5" value="' + Math.round(s.vol * 100) + '" data-f="vol">';
   h += '<div class="chips">' + Object.keys(TONES).map(function (t) { return '<button class="chip' + (s.tone === t ? ' on' : '') + '" data-act="tone" data-v="' + t + '">' + TONES[t].name + '</button>'; }).join('') + '</div>';
   h += '<button class="btn-w" data-act="test">' + ii('sound') + ' Probar sonido</button><p class="mu sm fine">El móvil debe tener el sonido de medios activado (no en silencio) y la pantalla encendida durante el entreno.</p>';
-  h += '<div class="chips"><button class="chip' + (s.vibrate ? ' on' : '') + '" data-act="vib">Vibración ' + (s.vibrate ? 'sí' : 'no') + '</button><button class="chip' + (s.fast ? ' on' : '') + '" data-act="fast">Modo rápido ' + (s.fast ? 'sí' : 'no') + '</button></div><p class="mu sm fine">Modo rápido: descansos de más de 2 min se acortan a 2 min.</p></div>';
+  h += '<div class="chips"><button class="chip' + (s.vibrate ? ' on' : '') + '" data-act="vib">Vibración ' + (s.vibrate ? 'sí' : 'no') + '</button><button class="chip' + (s.fast ? ' on' : '') + '" data-act="fast">Modo rápido ' + (s.fast ? 'sí' : 'no') + '</button></div><p class="mu sm fine">Modo rápido: descansos de más de 2 min se acortan a 2 min.</p>' + (NT.ok ? '<div class="chips one"><button class="chip' + (s.notif !== false ? ' on' : '') + '" data-act="ntog">Notificación del entreno ' + (s.notif !== false ? 'sí' : 'no') + '</button></div><p class="mu sm fine">Muestra el ejercicio y la serie en una notificación, con botón para completarla y el descanso.' + (typeof Notification !== 'undefined' && Notification.permission === 'denied' ? ' <b>Los permisos están bloqueados: actívalos en los ajustes del móvil para esta app.</b>' : '') + '</p>' : '') + '</div>';
   h += '<h2>Mis discos</h2><div class="card"><p class="mu sm fine" style="margin-top:0">Cantidad total de discos que tienes (entre las dos mancuernas).</p>';
   Core.SIZES.slice().reverse().forEach(function (z) { h += '<div class="fld"><span>Discos de ' + fmt(z) + ' kg</span><input type="number" inputmode="numeric" min="0" data-f="inv" data-z="' + z + '" value="' + (s.inv[z] || 0) + '"></div>'; });
   h += '<div class="fld"><span>Mancuerna vacía (kg)</span><input type="text" inputmode="decimal" data-f="bar" value="' + fmt(s.bar) + '"></div></div>';
@@ -1125,6 +1129,62 @@ function smartRest(k, i, s, partner) {
   var sec = Math.max(30, Math.min(240, Math.round(base * f / 5) * 5)); if (S.settings.fast) sec = Math.min(sec, 120);
   return { sec: sec, label: sec === base ? 'Descanso' : 'Descanso ' + mmss(sec) + ' · ' + why };
 }
+function okSet(k, i) {
+  var s = S.draft.sets[k][i]; s.done = !s.done;
+  var msg = '';
+  if (!s.done) { delete s.pr; if (s.mt) { delete s.mt; delete s.parts; } }
+  if (s.done && isW(k) && s.kg != null && ex(k).m !== 'cardio') {
+    var diff = s.reps - s.tgt, rest = S.draft.sets[k].filter(function (x, j) { return j > i && !x.done; });
+    if (rest.length && diff <= -3) { var lo = Core.prevWeight(s.kg, list(k)); if (lo !== null) { rest.forEach(function (x) { x.kg = lo; }); msg = 'Siguiente serie: baja a ' + wu(lo) + ' para llegar a las reps'; } }
+    else if (rest.length && diff >= 3) { var hi = Core.nextWeight(s.kg, list(k)); if (hi !== null) { rest.forEach(function (x) { x.kg = hi; }); msg = 'Te sobraron reps: prueba ' + wu(hi) + ' en la siguiente'; } }
+  }
+  if (s.done) { var pt = livePR(k, i); if (pt) { s.pr = pt.type; msg = '🏆 ¡Récord! ' + prTxt(Object.assign({ k: k }, pt)); } }
+  save(); refreshCard(k); updateStats(); if (msg) toast(msg);
+  if (s.done) { hap(s.pr ? [20, 50, 20] : 14); var pr_ = document.querySelector('.srow[data-k="' + k + '"][data-i="' + i + '"]'); if (pr_) pr_.classList.add('pop'); }
+  if (s.done) afterSetDone(k, i);
+}
+/* ---------- notificación del entreno (solo en la app instalada) ---------- */
+function ntOn() { return NT.ok && S.settings.notif !== false && Notification.permission === 'granted'; }
+function ntAsk() { if (NT.ok && S.settings.notif !== false && Notification.permission === 'default') { try { Notification.requestPermission().then(function () { ntSync(); }); } catch (e) {} } }
+function ntCur() {
+  if (!S.draft) return null; var ks = Object.keys(S.draft.sets);
+  for (var a = 0; a < ks.length; a++) { var i = firstUndone(ks[a]); if (i >= 0) return { k: ks[a], i: i }; }
+  return null;
+}
+function ntClose() {
+  clearTimeout(NT.t); NT.sig = ''; if (!NT.ok) return;
+  navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.getNotifications({ tag: 'wk' }).then(function (l) { l.forEach(function (n) { n.close(); }); }); }).catch(function () {});
+}
+function ntSync(alert) {
+  if (!NT.ok) return; if (alert) NT.al = true; clearTimeout(NT.t); NT.t = setTimeout(ntPost, 250);
+}
+function ntPost() {
+  var al = NT.al; NT.al = false;
+  if (!S.draft) { ntClose(); return; }
+  if (!ntOn()) return;
+  var c = ntCur(), resting = R.end > Date.now(), t, b, acts = [], det = '';
+  if (!c) { t = 'Entreno completado'; b = 'Abre la app para terminarlo y guardarlo.'; }
+  else {
+    var k = c.k, s = S.draft.sets[k][c.i], e = ex(k), n = S.draft.sets[k].length;
+    det = 'Serie ' + (c.i + 1) + ' de ' + n + ' · ' + (e.m === 'cardio' ? s.reps + ' min' : (e.m === 'time' ? s.reps + ' s' : (isW(k) && s.kg != null ? wu(s.kg) + ' × ' : '') + s.reps + (isW(k) && s.kg != null ? '' : ' reps')));
+    if (resting) { var d = new Date(R.end); t = 'Descanso · hasta las ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2); b = 'Siguiente: ' + exN(k) + ' · ' + det; acts = [{ action: 'skip', title: 'Saltar descanso' }]; }
+    else { t = exN(k); b = det; acts = [{ action: 'done', title: '✓ Completar serie' }]; }
+  }
+  var sig = t + '|' + b; if (sig === NT.sig) return; NT.sig = sig;
+  var o = { body: b, tag: 'wk', renotify: !!al, silent: !al, requireInteraction: true, icon: 'icon-192.png', badge: 'badge-96.png', actions: acts };
+  if (al) o.vibrate = [250, 100, 250];
+  navigator.serviceWorker.ready.then(function (r) { return r.showNotification(t, o); }).catch(function () {});
+}
+function ntAct(a) {
+  if (!S.draft) return;
+  if (a === 'done') { if (R.end > Date.now()) return; var c = ntCur(); if (!c) return; okSet(c.k, c.i); }
+  else if (a === 'skip') { stopRest(); }
+  NT.sig = ''; ntSync();
+}
+if (NT.ok) {
+  navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.t === 'nt') ntAct(e.data.a); });
+}
+
 function afterSetDone(k, i) {
   var s = S.draft.sets[k][i]; audio();
   var keys = Object.keys(S.draft.sets), lastEx = keys[keys.length - 1] === k, lastSet = i === S.draft.sets[k].length - 1;
@@ -1642,22 +1702,12 @@ main.addEventListener('click', function (e) {
   }
   else if (a === 'kgm' || a === 'kgp') { var st = S.draft.sets[k][i]; st.kg = Core.step(list(k), st.kg, a === 'kgp' ? 1 : -1); save(); refreshCard(k); }
   else if (a === 'ok') {
-    var s = S.draft.sets[k][i]; s.done = !s.done;
-    var msg = '';
-    if (!s.done) { delete s.pr; if (s.mt) { delete s.mt; delete s.parts; } }
-    if (s.done && isW(k) && s.kg != null && ex(k).m !== 'cardio') {
-      var diff = s.reps - s.tgt, rest = S.draft.sets[k].filter(function (x, j) { return j > i && !x.done; });
-      if (rest.length && diff <= -3) { var lo = Core.prevWeight(s.kg, list(k)); if (lo !== null) { rest.forEach(function (x) { x.kg = lo; }); msg = 'Siguiente serie: baja a ' + wu(lo) + ' para llegar a las reps'; } }
-      else if (rest.length && diff >= 3) { var hi = Core.nextWeight(s.kg, list(k)); if (hi !== null) { rest.forEach(function (x) { x.kg = hi; }); msg = 'Te sobraron reps: prueba ' + wu(hi) + ' en la siguiente'; } }
-    }
-    if (s.done) { var pt = livePR(k, i); if (pt) { s.pr = pt.type; msg = '🏆 ¡Récord! ' + prTxt(Object.assign({ k: k }, pt)); } }
-    save(); refreshCard(k); updateStats(); if (msg) toast(msg);
-    if (s.done) { hap(s.pr ? [20, 50, 20] : 14); var pr_ = document.querySelector('.srow[data-k="' + k + '"][data-i="' + i + '"]'); if (pr_) pr_.classList.add('pop'); }
-    if (s.done) afterSetDone(k, i);
+    okSet(k, i);
   }
   else if (a === 'dmode') { discState.mode = b.dataset.v; var lst2 = Core.reachable(discState.mode, S.settings.inv, S.settings.bar); if (discState.w > lst2[lst2.length - 1]) discState.w = lst2[lst2.length - 1]; renderDiscs(); }
   else if (a === 'dstep') { discState.w = Core.step(Core.reachable(discState.mode, S.settings.inv, S.settings.bar), discState.w, +b.dataset.v); renderDiscs(); }
   else if (a === 'tone') { S.settings.tone = b.dataset.v; save(); renderSettings(); audio(); beeps(0); }
+  else if (a === 'ntog') { S.settings.notif = S.settings.notif === false; save(); if (S.settings.notif === false) ntClose(); else { ntAsk(); NT.sig = ''; ntSync(); } renderSettings(); }
   else if (a === 'vib') { S.settings.vibrate = !S.settings.vibrate; save(); renderSettings(); if (S.settings.vibrate) vibrate(); }
   else if (a === 'fast') { S.settings.fast = !S.settings.fast; save(); renderSettings(); }
   else if (a === 'test') { audio(); beeps(0); vibrate(); }
@@ -1718,5 +1768,6 @@ setInterval(tickClock, 1000);
 render();
 initCloud();
 (function () { var sp = document.getElementById('splash'); if (sp) setTimeout(function () { sp.classList.add('off'); setTimeout(function () { sp.remove(); }, 450); }, 500); if (!S.settings.onb && !S.logs.length && !S.draft) setTimeout(function () { onbOpen(0); }, 700); })();
+(function () { var m = /[?&]nt=(\w+)/.exec(location.search); if (m) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(function () { ntAct(m[1]); }, 400); } else if (S.draft) setTimeout(function () { ntSync(); }, 800); })();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.hostname.indexOf('claude') < 0) { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { r.update(); }).catch(function () {}); var rl = false; navigator.serviceWorker.addEventListener('controllerchange', function () { if (rl) return; rl = true; if (!S.draft) location.reload(); }); }
 })();
